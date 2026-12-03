@@ -1,0 +1,1 @@
+"""URBANMIND FastAPI application package."""

@@ -1,0 +1,29 @@
+model:
+  name: oscd_s2
+  dataset: oscd
+  encoder_name: resnet34
+  in_channels: 4
+  bands: ["B02", "B03", "B04", "B08"]
+  resolution_range_m: [5.0, 20.0]
+  pretrained: true
+  freeze_encoder_stages: 1
+
+manifest_path: data/manifests/oscd.jsonl
+epochs: 40
+batch_size: 8
+num_workers: 2
+learning_rate: 0.0002
+weight_decay: 0.0005
+bce_weight: 0.5
+dice_weight: 0.5
+pos_weight: 4.0
+patience: 10
+seed: 42
+use_amp: true
+deterministic: true
+
+augmentations:
+  horizontal_flip: true
+  vertical_flip: true
+  rotate_90: true
+  brightness_jitter: 0.08

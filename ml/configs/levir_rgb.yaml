@@ -1,0 +1,29 @@
+model:
+  name: levir_rgb
+  dataset: levir_cd
+  encoder_name: resnet34
+  in_channels: 3
+  bands: ["R", "G", "B"]
+  resolution_range_m: [0.1, 2.0]
+  pretrained: true
+  freeze_encoder_stages: 0
+
+manifest_path: data/manifests/levir_cd.jsonl
+epochs: 35
+batch_size: 8
+num_workers: 2
+learning_rate: 0.0003
+weight_decay: 0.0001
+bce_weight: 0.5
+dice_weight: 0.5
+pos_weight: 2.0
+patience: 8
+seed: 42
+use_amp: true
+deterministic: true
+
+augmentations:
+  horizontal_flip: true
+  vertical_flip: true
+  rotate_90: true
+  brightness_jitter: 0.05

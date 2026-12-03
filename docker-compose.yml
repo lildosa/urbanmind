@@ -1,0 +1,45 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    environment:
+      URBANMIND_APP_NAME: URBANMIND
+      URBANMIND_APP_VERSION: 0.1.0
+      URBANMIND_ENVIRONMENT: production
+      URBANMIND_LOG_LEVEL: INFO
+      URBANMIND_DATABASE_URL: sqlite:////app/db/urbanmind.db
+      URBANMIND_CORS_ORIGINS: '["http://localhost:8080","http://localhost:5173"]'
+      URBANMIND_DATA_DIR: /app/data
+      URBANMIND_ARTIFACTS_DIR: /app/artifacts
+    ports:
+      - "8000:8000"
+    volumes:
+      - urbanmind_db:/app/db
+      - ./data:/app/data
+      - ./artifacts:/app/artifacts
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  urbanmind_db:
