@@ -116,6 +116,10 @@ OSCD training cities; test cities are never used for validation.
 1. Open `ml/notebooks/train_colab.ipynb`.
 2. Set `REPO_URL`, `CONFIG_PATH` (`ml/configs/oscd_s2.yaml` or
    `ml/configs/levir_rgb.yaml`), `RUN_NAME`, and `RESUME`.
+   The default `REPO_URL` is the **private** `lildosa/urbanmind` repo. Add a
+   fine-grained read-only GitHub token as a Colab secret named `GITHUB_TOKEN`
+   (Secrets panel, notebook access enabled), or make the repo public. Never paste
+   the token directly into a cell or commit it.
 3. Put `data/tiles/` and `data/manifests/` on Google Drive under
    `MyDrive/urbanmind/data/`; the notebook copies them to local Colab disk.
 4. Run all cells. Checkpoints are written to Drive every epoch:
