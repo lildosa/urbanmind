@@ -19,7 +19,9 @@ jobs:
 
       - name: Install Python dependencies
         run: |
-          python -m pip install --upgrade pip
+          # Upgrade setuptools too: setup-python ships an older version that has
+          # known advisories (GHSA-xmj3-9gf7-h52w, fixed in 84.1.0).
+          python -m pip install --upgrade pip setuptools wheel
           pip install -e ".[dev,geo,ml]"
 
       - name: Ruff lint and format check
@@ -31,7 +33,9 @@ jobs:
         run: pytest
 
       - name: Run pip-audit
-        run: pip-audit
+        # --skip-editable: the local `urbanmind` package is not on PyPI, so it
+        # cannot be audited; third-party dependencies are still checked.
+        run: pip-audit --skip-editable
 
   frontend:
     name: Frontend Typecheck, Lint, Test, Build, and Audit

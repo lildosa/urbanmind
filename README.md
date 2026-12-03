@@ -199,7 +199,7 @@ run produces them.
 .venv/bin/ruff check .
 .venv/bin/ruff format --check .
 .venv/bin/pytest
-.venv/bin/pip-audit
+.venv/bin/pip-audit --skip-editable
 
 # Frontend
 cd frontend
