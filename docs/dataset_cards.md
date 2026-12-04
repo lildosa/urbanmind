@@ -37,6 +37,8 @@ This document audits the datasets used by URBANMIND for model training, evaluati
   - Official OSCD mirrors (IEEE DataPort / ONERA / Hugging Face / Zenodo mirrors) distribute annotations under open-access terms (**CC BY 4.0** on primary ONERA/IEEE DataPort releases; verify the specific mirror's `LICENSE` file upon download, as some derivative mirrors use `CC BY-NC-SA`).
   - **Compliance rule for URBANMIND**: Keep `data/` git-ignored, cite Daudt et al. (2018), and attribute Copernicus Sentinel data where redistributed.
 - **Known Biases & Limitations**:
+  - **Label encoding**: the official `*-cm.tif` masks use `1 = unchanged, 2 = changed` (not `0/1`), despite the README text. The prep pipeline uses `label_mode="one_indexed"` for OSCD; treating `>0` as change would mark every pixel positive.
+  - **Rectified products lack CRS**: the `imgs_*_rect` bands are already co-registered at 10 m but ship without CRS metadata. OSCD tiling therefore runs in pixel space; this is acceptable for training but means OSCD tiles have no georeferencing.
   - Very small dataset (14 training cities) with strong class imbalance (changed pixels are sparse), increasing overfitting risk.
   - Annotations focus on urban changes; seasonal vegetation, shadows, and sensor/registration jitter create false-positive pressure.
   - OSCD raw imagery does not include Sentinel-2 L2A `SCL` bands; `SCL` cloud/shadow/water masking applies to Sentinel-2 L2A inference inputs.

@@ -149,6 +149,27 @@ def read_padded_window(
     return pad_tile_chw(data, spec.tile_size, pad_value=pad_value)
 
 
+def binarize_change_label(label: np.ndarray, *, mode: str = "nonzero") -> np.ndarray:
+    """Convert a change-map label raster to a 0/1 uint8 mask.
+
+    ``mode`` selects the dataset encoding:
+
+    - ``"nonzero"``: any value above 0 means change (LEVIR-CD uses 0/255).
+    - ``"one_indexed"``: 1 means unchanged and 2 means change (OSCD ``*-cm.tif``).
+
+    Using the wrong mode silently flips the label distribution, so callers must
+    pass the encoding documented for their dataset.
+    """
+    if mode == "nonzero":
+        return (label > 0).astype(np.uint8)
+    if mode == "one_indexed":
+        return (label > 1).astype(np.uint8)
+    raise TilingError(
+        f"Unsupported label encoding mode: {mode!r}.",
+        hint="Use 'nonzero' (0/255) or 'one_indexed' (1/2).",
+    )
+
+
 def tile_aligned_pair(
     image_a_path: Path,
     image_b_path: Path,
@@ -160,6 +181,7 @@ def tile_aligned_pair(
     norm_config: NormalizationConfig | None = None,
     tile_size: int = DEFAULT_TILE_SIZE,
     overlap: int = DEFAULT_OVERLAP,
+    label_mode: str = "nonzero",
 ) -> list[dict[str, Any]]:
     """Read aligned GeoTIFF pair via windowed reads, optionally normalize, and save .npz tiles."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -218,7 +240,7 @@ def tile_aligned_pair(
                 if label_src is not None:
                     win = Window(spec.x_off, spec.y_off, spec.valid_w, spec.valid_h)
                     lbl_raw = label_src.read(1, window=win)
-                    lbl_bin = (lbl_raw > 0).astype(np.uint8)
+                    lbl_bin = binarize_change_label(lbl_raw, mode=label_mode)
                     save_payload["label"] = pad_mask_hw(lbl_bin, tile_size, pad_value=0)
 
                 np.savez_compressed(tile_file, **save_payload)

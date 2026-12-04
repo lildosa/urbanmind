@@ -17,7 +17,7 @@ from ml.datasets.oscd import (
     resolve_oscd_splits,
     stack_oscd_city_bands,
 )
-from ml.preprocessing.exceptions import GeospatialValidationError
+from ml.preprocessing.exceptions import GeospatialValidationError, TilingError
 from ml.preprocessing.manifests import (
     ManifestEntry,
     read_manifest,
@@ -29,7 +29,11 @@ from ml.preprocessing.normalization import (
     OSCD_S2_NORMALIZATION,
     normalize_pair,
 )
-from ml.preprocessing.tiling import compute_tile_grid, tile_aligned_pair
+from ml.preprocessing.tiling import (
+    binarize_change_label,
+    compute_tile_grid,
+    tile_aligned_pair,
+)
 from scripts.download_levir import safe_extract_zip
 
 
@@ -186,3 +190,71 @@ def test_oscd_band_stacker_and_zip_slip_guard(tmp_path: Path) -> None:
         zf.writestr("../escape.txt", "pwned")
     with pytest.raises(ValueError, match="Unsafe archive entry"):
         safe_extract_zip(bad_zip, tmp_path / "extract")
+
+
+def test_binarize_change_label_modes() -> None:
+    raw = np.array([[0, 1, 2, 255]], dtype=np.uint8)
+    assert binarize_change_label(raw, mode="nonzero").tolist() == [[0, 1, 1, 1]]
+    # OSCD `*-cm.tif` uses 1 = unchanged, 2 = changed.
+    assert binarize_change_label(raw, mode="one_indexed").tolist() == [[0, 0, 1, 1]]
+    assert binarize_change_label(np.ones((2, 2), dtype=np.uint8), mode="one_indexed").sum() == 0
+    assert binarize_change_label(np.full((2, 2), 2, dtype=np.uint8), mode="one_indexed").sum() == 4
+
+    with pytest.raises(TilingError, match="Unsupported label encoding"):
+        binarize_change_label(raw, mode="bogus")
+
+
+def test_oscd_crsless_rect_stack_and_one_indexed_tiles(tmp_path: Path) -> None:
+    rect_dir = tmp_path / "imgs_1_rect"
+    rect_dir.mkdir()
+    for band in OSCD_CORE_BANDS:
+        with rasterio.open(
+            rect_dir / f"{band}.tif",
+            "w",
+            driver="GTiff",
+            width=16,
+            height=16,
+            count=1,
+            dtype="uint16",
+            crs=None,
+            transform=from_origin(0.0, 16.0, 1.0, 1.0),
+        ) as dst:
+            dst.write(np.full((1, 16, 16), 1000, dtype=np.uint16))
+
+    out = tmp_path / "stacked_rect.tif"
+    with pytest.raises(GeospatialValidationError, match="missing CRS"):
+        stack_oscd_city_bands(rect_dir, out)
+    stacked = stack_oscd_city_bands(rect_dir, out, allow_missing_crs=True)
+    with rasterio.open(stacked) as src:
+        assert src.count == len(OSCD_CORE_BANDS)
+        assert src.crs is None
+
+    label = np.full((16, 16), 1, dtype=np.uint8)
+    label[:, 8:] = 2
+    label_tif = tmp_path / "label.tif"
+    with rasterio.open(
+        label_tif,
+        "w",
+        driver="GTiff",
+        width=16,
+        height=16,
+        count=1,
+        dtype="uint8",
+        crs=None,
+        transform=from_origin(0.0, 16.0, 1.0, 1.0),
+    ) as dst:
+        dst.write(label, 1)
+
+    records = tile_aligned_pair(
+        stacked,
+        stacked,
+        tmp_path / "tiles",
+        pair_id="rect_city",
+        label_path=label_tif,
+        tile_size=16,
+        overlap=0,
+        label_mode="one_indexed",
+    )
+    tile = np.load(records[0]["tile_path"])
+    assert tile["label"][:, :8].sum() == 0
+    assert tile["label"][:, 8:].sum() == 8 * 16

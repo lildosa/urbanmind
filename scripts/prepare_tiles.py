@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import shutil
 from pathlib import Path
+
+import rasterio
 
 from ml.datasets.levir import discover_levir_samples
 from ml.datasets.oscd import (
@@ -79,18 +82,42 @@ def prepare_oscd_tiles(
         city = sample.sample_id
         city_interim = interim_dir / "oscd" / city
         stacked_a = stack_oscd_city_bands(
-            Path(sample.image_a_path), city_interim / "date_a.tif", bands=bands
+            Path(sample.image_a_path),
+            city_interim / "date_a.tif",
+            bands=bands,
+            allow_missing_crs=True,
         )
         stacked_b_raw = stack_oscd_city_bands(
-            Path(sample.image_b_path), city_interim / "date_b_raw.tif", bands=bands
+            Path(sample.image_b_path),
+            city_interim / "date_b_raw.tif",
+            bands=bands,
+            allow_missing_crs=True,
         )
         aligned_b = city_interim / "date_b_aligned.tif"
-        report = align_image_pair(
-            stacked_a,
-            stacked_b_raw,
-            aligned_b,
-            config=AlignmentConfig(expected_bands=len(bands), min_overlap_ratio=0.60),
-        )
+        with rasterio.open(stacked_a) as src_a:
+            has_crs = src_a.crs is not None
+            width, height = src_a.width, src_a.height
+        if has_crs:
+            report = align_image_pair(
+                stacked_a,
+                stacked_b_raw,
+                aligned_b,
+                config=AlignmentConfig(expected_bands=len(bands), min_overlap_ratio=0.60),
+            )
+            report_crs: str | None = report.crs
+            report_res_m = report.resolution_m[0]
+        else:
+            # Official OSCD rect products are already co-registered at 10 m but
+            # carry no CRS metadata, so tiling happens in pixel space.
+            with rasterio.open(stacked_b_raw) as src_b:
+                if (src_b.width, src_b.height) != (width, height):
+                    raise ValueError(
+                        f"OSCD city '{city}' rect dates differ in size: "
+                        f"{width}x{height} vs {src_b.width}x{src_b.height}."
+                    )
+            shutil.copyfile(stacked_b_raw, aligned_b)
+            report_crs = None
+            report_res_m = 10.0
 
         split_tile_dir = tiles_dir / "oscd" / sample.split
         records = tile_aligned_pair(
@@ -102,6 +129,7 @@ def prepare_oscd_tiles(
             norm_config=OSCD_S2_NORMALIZATION,
             tile_size=tile_size,
             overlap=overlap,
+            label_mode="one_indexed",
         )
         for rec in records:
             manifest_entries.append(
@@ -113,8 +141,8 @@ def prepare_oscd_tiles(
                     image_b_path=str(aligned_b),
                     label_path=sample.label_path,
                     tile_path=rec["tile_path"],
-                    crs=report.crs,
-                    resolution_m=report.resolution_m[0],
+                    crs=report_crs,
+                    resolution_m=report_res_m,
                     bands=bands,
                     metadata=rec,
                 )

@@ -211,8 +211,14 @@ def stack_oscd_city_bands(
     *,
     bands: tuple[str, ...] = OSCD_CORE_BANDS,
     reference_band: str = "B02",
+    allow_missing_crs: bool = False,
 ) -> Path:
-    """Stack single-band OSCD GeoTIFFs onto the 10 m reference band grid, preserving CRS."""
+    """Stack single-band OSCD GeoTIFFs onto the 10 m reference band grid, preserving CRS.
+
+    The official ``imgs_*_rect`` products are resampled/cropped for ease of use
+    and ship without CRS metadata. Pass ``allow_missing_crs=True`` to tile them
+    in pixel space; non-reference bands must then already share the exact grid.
+    """
     ref_path = band_dir / f"{reference_band}.tif"
     if not ref_path.is_file():
         raise GeospatialValidationError(
@@ -222,7 +228,7 @@ def stack_oscd_city_bands(
 
     output_tif.parent.mkdir(parents=True, exist_ok=True)
     with rasterio.open(ref_path) as ref_src:
-        if ref_src.crs is None:
+        if ref_src.crs is None and not allow_missing_crs:
             raise GeospatialValidationError(
                 f"Reference band {ref_path.name} is missing CRS metadata.",
                 hint="OSCD band GeoTIFFs must retain georeferencing.",
@@ -249,12 +255,18 @@ def stack_oscd_city_bands(
                     )
                 with rasterio.open(band_path) as src:
                     if (
-                        src.crs == ref_src.crs
-                        and src.transform == ref_src.transform
+                        src.transform == ref_src.transform
                         and src.width == ref_src.width
                         and src.height == ref_src.height
+                        and (src.crs == ref_src.crs or ref_src.crs is None)
                     ):
                         arr = src.read(1)
+                    elif ref_src.crs is None or src.crs is None:
+                        raise GeospatialValidationError(
+                            f"Band '{band_name}.tif' does not share the reference pixel grid "
+                            "and cannot be reprojected without CRS metadata.",
+                            hint="Use OSCD core 10 m bands or supply georeferenced imagery.",
+                        )
                     else:
                         arr = np.empty((ref_src.height, ref_src.width), dtype=ref_src.dtypes[0])
                         reproject(
